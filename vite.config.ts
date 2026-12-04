@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => {
       port: 5174,
       strictPort: true,
       headers: {
-        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Referrer-Policy": "no-referrer",
       },
       proxy: {
         "/api": {
@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) => {
     },
     preview: {
       headers: {
-        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Referrer-Policy": "no-referrer",
       },
     },
   }
