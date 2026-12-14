@@ -8,6 +8,7 @@ import {
   type School,
 } from "@/api/account-recovery"
 import { isAuthError } from "@/api/authStub"
+import { ApiError } from "@/api/http"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
 import { isValidNickname } from "@/lib/validation"
 
@@ -30,14 +31,18 @@ export function FindEmailForm({ onFound }: FindEmailFormProps) {
   const [isNotFoundOpen, setIsNotFoundOpen] = useState(false)
   const schoolsRequested = useRef(false)
 
+  const showApiError = (error: unknown) => {
+    showServerError(error instanceof ApiError ? error.message : undefined)
+  }
+
   const ensureSchools = () => {
     if (schoolsRequested.current) return
     schoolsRequested.current = true
     listSchools()
       .then(setSchools)
-      .catch(() => {
+      .catch((error) => {
         schoolsRequested.current = false
-        showServerError()
+        showApiError(error)
       })
   }
 
@@ -67,7 +72,7 @@ export function FindEmailForm({ onFound }: FindEmailFormProps) {
       if (isAuthError(error, "ACCOUNT_NOT_FOUND")) {
         setIsNotFoundOpen(true)
       } else {
-        showServerError()
+        showApiError(error)
       }
     } finally {
       setIsSubmitting(false)
@@ -81,7 +86,10 @@ export function FindEmailForm({ onFound }: FindEmailFormProps) {
       className="flex w-full flex-col gap-3"
     >
       <div className="flex w-full flex-col gap-5">
-        <div onPointerDownCapture={ensureSchools}>
+        <div
+          onPointerDownCapture={ensureSchools}
+          onFocusCapture={ensureSchools}
+        >
           <Select
             label="학교"
             placeholder="학교를 선택해주세요"
