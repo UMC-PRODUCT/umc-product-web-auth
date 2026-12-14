@@ -6,7 +6,13 @@ import {
 } from "@umc-product/react"
 import { type FormEvent, useState } from "react"
 
-import { isAuthError, requestRecoveryCode, verifyCode } from "@/api/authStub"
+import {
+  resendPasswordResetCode,
+  sendPasswordResetCode,
+  verifyPasswordResetCode,
+} from "@/api/account-recovery"
+import { isAuthError } from "@/api/authStub"
+import { ApiError } from "@/api/http"
 import { EMAIL_FORMAT_ERROR } from "@/lib/messages"
 import { useCodeVerification } from "@/lib/useCodeVerification"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
@@ -16,43 +22,78 @@ import { EmailCodeHelpDialog } from "../EmailCodeHelpDialog"
 import { RecoveryFormActions } from "./RecoveryFormActions"
 
 export type RecoveryUser = {
-  name: string
   email: string
+  emailVerificationToken: string
 }
 
 type ResetPasswordVerifyFormProps = {
-  defaultUser: RecoveryUser
+  defaultEmail?: string
   onVerified: (user: RecoveryUser) => void
 }
 
 export function ResetPasswordVerifyForm({
-  defaultUser,
+  defaultEmail = "",
   onVerified,
 }: ResetPasswordVerifyFormProps) {
   const showServerError = useServerErrorToast()
-  const [name, setName] = useState(defaultUser.name)
-  const [email, setEmail] = useState(defaultUser.email)
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState(defaultEmail)
   const [hasEmailError, setHasEmailError] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [emailVerificationId, setEmailVerificationId] = useState<number | null>(
+    null,
+  )
   const verification = useCodeVerification(email)
 
   const isEmailValid = isValidEmail(email)
   const canSend = isEmailValid && verification.needsNewCode
   const canGoNext = name.trim() !== "" && verification.canVerify
+  const codeUnlocked = verification.sentTarget === email
+
+  const showApiError = (error: unknown) => {
+    showServerError(error instanceof ApiError ? error.message : undefined)
+  }
 
   const sendCode = async (targetEmail: string) => {
     try {
-      await verification.send(targetEmail, requestRecoveryCode)
-    } catch {
-      showServerError()
+      await verification.send(targetEmail, async (sendTo) => {
+        const result = await sendPasswordResetCode(sendTo)
+        setEmailVerificationId(result.emailVerificationId)
+      })
+    } catch (error) {
+      showApiError(error)
+    }
+  }
+
+  const resendCode = async () => {
+    const targetEmail = verification.sentTarget ?? email
+    if (emailVerificationId === null || targetEmail !== email) {
+      await sendCode(email)
+      return
+    }
+    try {
+      await verification.send(targetEmail, async () => {
+        await resendPasswordResetCode(emailVerificationId)
+      })
+    } catch (error) {
+      showApiError(error)
     }
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (emailVerificationId === null) {
+      showServerError()
+      return
+    }
     try {
-      await verification.verify(verifyCode)
-      onVerified({ name, email })
+      const result = await verification.verify((code) =>
+        verifyPasswordResetCode(emailVerificationId, code),
+      )
+      onVerified({
+        email,
+        emailVerificationToken: result.emailVerificationToken,
+      })
     } catch (error) {
       if (!isAuthError(error, "CODE_MISMATCH")) showServerError()
     }
@@ -67,7 +108,7 @@ export function ResetPasswordVerifyForm({
       <div className="flex w-full flex-col gap-5">
         <TextFieldBox
           label="이름"
-          placeholder="김유엠"
+          placeholder="이름을 적어주세요"
           autoComplete="name"
           clearable={false}
           value={name}
@@ -84,6 +125,7 @@ export function ResetPasswordVerifyForm({
             onChange={(event) => {
               setEmail(event.target.value)
               setHasEmailError(false)
+              setEmailVerificationId(null)
             }}
             onBlur={() => setHasEmailError(email !== "" && !isEmailValid)}
             invalid={hasEmailError}
@@ -107,13 +149,14 @@ export function ResetPasswordVerifyForm({
           label="인증 번호"
           placeholder="숫자 6자리"
           clearable={false}
+          disabled={!codeUnlocked}
           value={verification.code}
           onChange={(event) => verification.changeCode(event.target.value)}
-          timer={verification.timer}
-          invalid={verification.codeError !== null}
-          errorMessage={verification.codeError}
+          timer={codeUnlocked ? verification.timer : undefined}
+          invalid={codeUnlocked && verification.codeError !== null}
+          errorMessage={codeUnlocked ? verification.codeError : undefined}
           info={
-            verification.sentTarget !== null && (
+            codeUnlocked && (
               <TextInfoButton onClick={() => setIsHelpOpen(true)}>
                 인증 메일이 안 왔나요?
               </TextInfoButton>
@@ -130,7 +173,7 @@ export function ResetPasswordVerifyForm({
       <EmailCodeHelpDialog
         open={isHelpOpen}
         onOpenChange={setIsHelpOpen}
-        onResend={() => sendCode(verification.sentTarget ?? email)}
+        onResend={() => void resendCode()}
       />
     </form>
   )
