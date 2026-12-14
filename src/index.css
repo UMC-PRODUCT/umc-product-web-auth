@@ -2,6 +2,16 @@
 @import "@umc-product/react/styles.css";
 @import "@umc-product/design-tokens/tailwind.css";
 
+/* Select searchable: 목록이 길어도 검색 Input 높이가 줄어들지 않게 한다. */
+.umc-dropdown-list.umc-select__popup > .umc-search-field {
+  flex-shrink: 0;
+}
+
+.umc-select__list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 @theme {
   --animate-shake: shake 0.4s ease-in-out;
 
