@@ -34,5 +34,6 @@ export function useCountdown() {
       setNow(current)
       setEndsAt(current + seconds * TICK_MS)
     },
+    clear: () => setEndsAt(null),
   }
 }

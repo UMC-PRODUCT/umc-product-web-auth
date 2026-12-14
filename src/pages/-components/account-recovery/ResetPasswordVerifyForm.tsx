@@ -95,7 +95,7 @@ export function ResetPasswordVerifyForm({
         emailVerificationToken: result.emailVerificationToken,
       })
     } catch (error) {
-      if (!isAuthError(error, "CODE_MISMATCH")) showServerError()
+      if (!isAuthError(error, "CODE_MISMATCH")) showApiError(error)
     }
   }
 
@@ -126,6 +126,7 @@ export function ResetPasswordVerifyForm({
               setEmail(event.target.value)
               setHasEmailError(false)
               setEmailVerificationId(null)
+              verification.reset()
             }}
             onBlur={() => setHasEmailError(email !== "" && !isEmailValid)}
             invalid={hasEmailError}

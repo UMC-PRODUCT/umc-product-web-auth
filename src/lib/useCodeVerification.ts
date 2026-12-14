@@ -56,6 +56,13 @@ export function useCodeVerification(target: string) {
       }
     })
 
+  const reset = () => {
+    setSentTarget(null)
+    setCode("")
+    setHasCodeMismatch(false)
+    countdown.clear()
+  }
+
   return {
     code,
     codeError,
@@ -71,6 +78,7 @@ export function useCodeVerification(target: string) {
       setCode(toDigits(value, VERIFICATION_CODE_LENGTH))
       setHasCodeMismatch(false)
     },
+    reset,
     send,
     verify,
   }

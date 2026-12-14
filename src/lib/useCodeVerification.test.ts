@@ -79,4 +79,17 @@ describe("useCodeVerification", () => {
     expect(result.current.codeError).toBe(CODE_EXPIRED_ERROR)
     expect(result.current.needsNewCode).toBe(true)
   })
+
+  it("reset 하면 발급 대상과 코드 상태가 초기화된다", async () => {
+    const { result } = renderHook(() => useCodeVerification(TARGET))
+    await act(() => result.current.send(TARGET, sendSucceeds))
+    act(() => result.current.changeCode("123456"))
+
+    act(() => result.current.reset())
+    expect(result.current.sentTarget).toBeNull()
+    expect(result.current.code).toBe("")
+    expect(result.current.timer).toBe("00:00")
+    expect(result.current.needsNewCode).toBe(true)
+    expect(result.current.canVerify).toBe(false)
+  })
 })
