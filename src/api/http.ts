@@ -1,4 +1,5 @@
 import { getAuthEnv } from "@/lib/auth-env"
+import { SERVER_ERROR_MESSAGE } from "@/lib/messages"
 
 export class ApiError extends Error {
   readonly code?: string
@@ -40,7 +41,7 @@ async function readResult<T>(response: Response): Promise<T> {
 
   if (!response.ok) {
     throw new ApiError(
-      fields.message ?? "요청에 실패했습니다.",
+      fields.message ?? SERVER_ERROR_MESSAGE,
       response.status,
       fields.code,
     )
@@ -49,7 +50,7 @@ async function readResult<T>(response: Response): Promise<T> {
   if (isEnvelope(body)) {
     if (body.success === false) {
       throw new ApiError(
-        fields.message ?? "요청에 실패했습니다.",
+        fields.message ?? SERVER_ERROR_MESSAGE,
         response.status,
         fields.code,
       )
