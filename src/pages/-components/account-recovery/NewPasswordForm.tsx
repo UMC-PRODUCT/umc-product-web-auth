@@ -3,7 +3,8 @@ import { CheckPictogram } from "@umc-product/icons"
 import { Dialog, TextFieldBox } from "@umc-product/react"
 import { type FormEvent, useState } from "react"
 
-import { isAuthError, resetPassword } from "@/api/authStub"
+import { resetPassword } from "@/api/account-recovery"
+import { ApiError } from "@/api/http"
 import { PASSWORD_RULE, PASSWORD_SYMBOL_RULE } from "@/lib/messages"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
 import { findPasswordIssue } from "@/lib/validation"
@@ -41,11 +42,16 @@ export function NewPasswordForm({
     event.preventDefault()
     setIsSubmitting(true)
     try {
-      await resetPassword({ ...user, newPassword: password })
+      await resetPassword({
+        emailVerificationToken: user.emailVerificationToken,
+        newPassword: password,
+      })
       setResultDialog("changed")
     } catch (error) {
-      if (isAuthError(error, "ACCOUNT_NOT_FOUND")) {
+      if (error instanceof ApiError && error.status === 404) {
         setResultDialog("accountNotFound")
+      } else if (error instanceof ApiError) {
+        showServerError(error.message)
       } else {
         showServerError()
       }

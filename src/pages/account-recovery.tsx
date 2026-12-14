@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { SegmentedControl, type SegmentedControlItem } from "@umc-product/react"
 import { useState } from "react"
 
-import { type FoundAccount } from "@/api/authStub"
+import { type FoundAccount } from "@/api/account-recovery"
 
 import { FindEmailForm } from "./-components/account-recovery/FindEmailForm"
 import { FoundEmailResult } from "./-components/account-recovery/FoundEmailResult"
@@ -55,26 +55,18 @@ function FindEmailTab() {
   return <FindEmailForm onFound={setAccount} />
 }
 
-const EMPTY_RECOVERY_USER: RecoveryUser = { name: "", email: "" }
-
 function ResetPasswordTab() {
-  const [user, setUser] = useState(EMPTY_RECOVERY_USER)
-  const [isVerified, setIsVerified] = useState(false)
+  const [user, setUser] = useState<RecoveryUser | null>(null)
 
-  if (isVerified) {
+  if (user) {
     return (
-      <NewPasswordForm
-        user={user}
-        onAccountNotFound={() => setIsVerified(false)}
-      />
+      <NewPasswordForm user={user} onAccountNotFound={() => setUser(null)} />
     )
   }
   return (
     <ResetPasswordVerifyForm
-      defaultUser={user}
       onVerified={(verifiedUser) => {
         setUser(verifiedUser)
-        setIsVerified(true)
       }}
     />
   )

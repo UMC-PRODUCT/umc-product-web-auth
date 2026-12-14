@@ -4,13 +4,12 @@ import { useState } from "react"
 
 import { EmailStep } from "./-components/signup/EmailStep"
 import { PasswordStep } from "./-components/signup/PasswordStep"
-import { PhoneStep } from "./-components/signup/PhoneStep"
 
 export const Route = createFileRoute("/signup")({
   component: SignupPage,
 })
 
-type SignupStep = "email" | "password" | "phone"
+type SignupStep = "email" | "password"
 
 function SignupPage() {
   const navigate = useNavigate()
@@ -33,12 +32,10 @@ function SignupPage() {
           />
         )}
         {step === "password" && (
-          <PasswordStep email={email} onDone={() => setStep("phone")} />
-        )}
-        {step === "phone" && (
-          <PhoneStep
-            onVerified={() => {
-              // TODO: 가입 직후 SSO 쿠키를 받는 방법이 정해지면 여기서 authorize 로 이어간다.
+          <PasswordStep
+            email={email}
+            onDone={() => {
+              // TODO: register/email 연동 후 로그인으로 이동
               void navigate({ to: "/login" })
             }}
           />
