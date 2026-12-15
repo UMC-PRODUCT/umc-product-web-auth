@@ -30,29 +30,28 @@ function SignupPage() {
   const [email, setEmail] = useState("")
   const [profile, setProfile] = useState<SignupProfile | null>(null)
 
-  const showBack = step === "profile" || step === "terms"
   const showLoginLink = step === "email" || step === "password"
 
   const handleBack = () => {
-    if (step === "profile") setStep("password")
+    if (step === "email") void navigate({ to: "/login" })
+    else if (step === "password") setStep("email")
+    else if (step === "profile") setStep("password")
     else if (step === "terms") setStep("profile")
   }
 
   return (
     <>
-      {showBack && (
-        <Button
-          type="button"
-          variant="weak"
-          color="white"
-          size="md"
-          leadingIcon={<ChevronLeftIcon size={16} />}
-          onClick={handleBack}
-          className="absolute top-10 left-8 z-10"
-        >
-          이전
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="weak"
+        color="white"
+        size="md"
+        leadingIcon={<ChevronLeftIcon size={16} />}
+        onClick={handleBack}
+        className="absolute top-10 left-8 z-10"
+      >
+        이전
+      </Button>
       <section className="flex w-full max-w-[400px] flex-col items-center gap-10 pt-8 pb-[120px]">
         <h1 className="text-center text-heading-1-semibold text-neutral-default-900">
           {STEP_TITLE[step]}
