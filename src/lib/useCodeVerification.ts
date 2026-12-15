@@ -6,17 +6,19 @@ import { formatMinutesSeconds, useCountdown } from "@/lib/useCountdown"
 import { toDigits, VERIFICATION_CODE_LENGTH } from "@/lib/validation"
 
 const CODE_VALID_SECONDS = 600
+const RESEND_COOLDOWN_SECONDS = 180
 
 type PendingAction = "send" | "verify"
 
 export function useCodeVerification(target: string) {
-  const countdown = useCountdown()
+  const codeCountdown = useCountdown()
+  const resendCooldown = useCountdown()
   const [sentTarget, setSentTarget] = useState<string | null>(null)
   const [code, setCode] = useState("")
   const [hasCodeMismatch, setHasCodeMismatch] = useState(false)
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
 
-  const codeError = countdown.isExpired
+  const codeError = codeCountdown.isExpired
     ? CODE_EXPIRED_ERROR
     : hasCodeMismatch
       ? CODE_MISMATCH_ERROR
@@ -43,7 +45,8 @@ export function useCodeVerification(target: string) {
       setSentTarget(sendTo)
       setCode("")
       setHasCodeMismatch(false)
-      countdown.start(CODE_VALID_SECONDS)
+      codeCountdown.start(CODE_VALID_SECONDS)
+      resendCooldown.start(RESEND_COOLDOWN_SECONDS)
     })
 
   const verify = <T>(request: (code: string) => Promise<T>) =>
@@ -60,7 +63,8 @@ export function useCodeVerification(target: string) {
     setSentTarget(null)
     setCode("")
     setHasCodeMismatch(false)
-    countdown.clear()
+    codeCountdown.clear()
+    resendCooldown.clear()
   }
 
   return {
@@ -68,8 +72,11 @@ export function useCodeVerification(target: string) {
     codeError,
     sentTarget,
     pendingAction,
-    timer: formatMinutesSeconds(countdown.remainingSeconds),
-    needsNewCode: target !== sentTarget || countdown.isExpired,
+    timer: formatMinutesSeconds(codeCountdown.remainingSeconds),
+    needsNewCode:
+      target !== sentTarget ||
+      codeCountdown.isExpired ||
+      (sentTarget !== null && resendCooldown.isExpired),
     canVerify:
       target === sentTarget &&
       code.length === VERIFICATION_CODE_LENGTH &&

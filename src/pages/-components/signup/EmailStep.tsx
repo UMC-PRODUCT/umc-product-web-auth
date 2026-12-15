@@ -31,7 +31,9 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
   const isSent = verification.sentTarget !== null
   const isEmailValid = isValidEmail(email)
   const canResend = isEmailValid && verification.needsNewCode
-  const canSubmit = isSent ? verification.canVerify : email !== ""
+  const canSubmit = isSent
+    ? verification.canVerify
+    : email !== "" && emailError !== EMAIL_TAKEN_ERROR
 
   const sendCode = async (targetEmail: string) => {
     try {

@@ -71,6 +71,20 @@ describe("useCodeVerification", () => {
     expect(result.current.codeError).toBeNull()
   })
 
+  it("발송 후 3분이 지나면 재전송할 수 있다", async () => {
+    const { result } = renderHook(() => useCodeVerification(TARGET))
+    await act(() => result.current.send(TARGET, sendSucceeds))
+    expect(result.current.needsNewCode).toBe(false)
+
+    act(() => vi.advanceTimersByTime(179_000))
+    expect(result.current.needsNewCode).toBe(false)
+    expect(result.current.codeError).toBeNull()
+
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(result.current.needsNewCode).toBe(true)
+    expect(result.current.codeError).toBeNull()
+  })
+
   it("시간이 지나면 만료 오류가 나고 다시 보낼 수 있다", async () => {
     const { result } = renderHook(() => useCodeVerification(TARGET))
     await act(() => result.current.send(TARGET, sendSucceeds))
