@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router"
 import {
   Button,
   TextFieldBox,
@@ -11,10 +12,13 @@ import { EMAIL_FORMAT_ERROR } from "@/lib/messages"
 import { useCodeVerification } from "@/lib/useCodeVerification"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
 import { isValidEmail } from "@/lib/validation"
+import { type OAuthProvider } from "@/pages/-components/OAuthButton"
 
 import { EmailCodeHelpDialog } from "../EmailCodeHelpDialog"
+import { ExistingSocialAccountDialog } from "./ExistingSocialAccountDialog"
 
-const EMAIL_TAKEN_ERROR = "이미 가입된 계정이 있어요"
+/** UI 전용 mock. API 연동 시 응답의 linked provider 로 교체한다. */
+const STUB_TAKEN_PROVIDER: OAuthProvider = "kakao"
 
 type EmailStepProps = {
   defaultEmail: string
@@ -22,10 +26,12 @@ type EmailStepProps = {
 }
 
 export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
+  const navigate = useNavigate()
   const showServerError = useServerErrorToast()
   const [email, setEmail] = useState(defaultEmail)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [takenProvider, setTakenProvider] = useState<OAuthProvider | null>(null)
   const verification = useCodeVerification(email)
 
   const isSent = verification.sentTarget !== null
@@ -33,12 +39,18 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
   const canResend = isEmailValid && verification.needsNewCode
   const canSubmit = isSent ? verification.canVerify : email !== ""
 
+  const goToLogin = () => {
+    setTakenProvider(null)
+    void navigate({ to: "/login" })
+  }
+
   const sendCode = async (targetEmail: string) => {
     try {
       await verification.send(targetEmail, requestEmailCode)
     } catch (error) {
       if (isAuthError(error, "EMAIL_TAKEN")) {
-        setEmailError(EMAIL_TAKEN_ERROR)
+        // UI only: stub 은 provider 를 주지 않아 카카오로 가정한다.
+        setTakenProvider(STUB_TAKEN_PROVIDER)
       } else {
         showServerError()
       }
@@ -86,6 +98,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
             onChange={(event) => {
               setEmail(event.target.value)
               setEmailError(null)
+              setTakenProvider(null)
             }}
             onBlur={validateEmail}
             invalid={emailError !== null}
@@ -144,6 +157,14 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
         onOpenChange={setIsHelpOpen}
         onResend={() => sendCode(verification.sentTarget ?? email)}
       />
+      {takenProvider !== null && (
+        <ExistingSocialAccountDialog
+          open
+          provider={takenProvider}
+          onGoToLogin={goToLogin}
+          onLinkAccount={goToLogin}
+        />
+      )}
     </form>
   )
 }
