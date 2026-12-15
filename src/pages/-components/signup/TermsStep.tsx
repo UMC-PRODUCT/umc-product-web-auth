@@ -1,63 +1,109 @@
 import { Button, CheckButton, Checkbox, Divider } from "@umc-product/react"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, useEffect, useState } from "react"
+
+import { ApiError } from "@/api/http"
+import { listActiveTerms, registerByEmail, type SignupTerm } from "@/api/signup"
+import { useServerErrorToast } from "@/lib/useServerErrorToast"
 
 import { type SignupProfile } from "./ProfileStep"
 import { SignupCompleteDialog } from "./SignupCompleteDialog"
 
 type TermsStepProps = {
   profile: SignupProfile
+  password: string
+  emailVerificationToken: string
   onDone: () => void
 }
 
-type TermKey = "service" | "privacy" | "marketing"
+const TERM_LABELS: Record<SignupTerm["type"], string> = {
+  SERVICE: "서비스 이용약관 동의",
+  PRIVACY: "개인정보 처리 방침 동의",
+  MARKETING: "마케팅 정보 수신 동의",
+  LOCATION: "위치정보 이용 동의",
+}
 
-const TERMS: Array<{
-  key: TermKey
-  required: boolean
-  label: string
-}> = [
-  { key: "service", required: true, label: "서비스 이용약관 동의" },
-  { key: "privacy", required: true, label: "개인정보 처리 방침 동의" },
-  { key: "marketing", required: false, label: "마케팅 정보 수신 동의" },
-]
-
-export function TermsStep({ profile, onDone }: TermsStepProps) {
-  const [agreements, setAgreements] = useState<Record<TermKey, boolean>>({
-    service: false,
-    privacy: false,
-    marketing: false,
-  })
+export function TermsStep({
+  profile,
+  password,
+  emailVerificationToken,
+  onDone,
+}: TermsStepProps) {
+  const showServerError = useServerErrorToast()
+  const [terms, setTerms] = useState<SignupTerm[]>([])
+  const [agreements, setAgreements] = useState<Record<number, boolean>>({})
+  const [isLoadingTerms, setIsLoadingTerms] = useState(true)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
 
-  const requiredAgreed = TERMS.filter((term) => term.required).every(
-    (term) => agreements[term.key],
+  useEffect(() => {
+    let cancelled = false
+    setIsLoadingTerms(true)
+    listActiveTerms()
+      .then((activeTerms) => {
+        if (cancelled) return
+        setTerms(activeTerms)
+        setAgreements(
+          Object.fromEntries(activeTerms.map((term) => [term.termsId, false])),
+        )
+      })
+      .catch((error) => {
+        if (cancelled) return
+        showServerError(error instanceof ApiError ? error.message : undefined)
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingTerms(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [showServerError])
+
+  const requiredTerms = terms.filter((term) => term.isMandatory)
+  const requiredAgreed = requiredTerms.every(
+    (term) => agreements[term.termsId] === true,
   )
-  const allAgreed = TERMS.every((term) => agreements[term.key])
+  const allAgreed =
+    terms.length > 0 && terms.every((term) => agreements[term.termsId] === true)
 
   const setAll = (checked: boolean) => {
-    setAgreements({
-      service: checked,
-      privacy: checked,
-      marketing: checked,
-    })
+    setAgreements(
+      Object.fromEntries(terms.map((term) => [term.termsId, checked])),
+    )
   }
 
-  const setOne = (key: TermKey, checked: boolean) => {
-    setAgreements((prev) => ({ ...prev, [key]: checked }))
+  const setOne = (termsId: number, checked: boolean) => {
+    setAgreements((prev) => ({ ...prev, [termsId]: checked }))
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!requiredAgreed) return
-    // UI only: API 연동 전이라 완료 Dialog 만 표시한다.
-    setIsCompleteOpen(true)
+    if (!requiredAgreed || isSubmitting || terms.length === 0) return
+    setIsSubmitting(true)
+    try {
+      await registerByEmail({
+        rawPassword: password,
+        name: profile.name,
+        nickname: profile.nickname,
+        emailVerificationToken,
+        schoolId: Number(profile.schoolId),
+        termsAgreements: terms.map((term) => ({
+          termsId: term.termsId,
+          isAgreed: agreements[term.termsId] === true,
+        })),
+      })
+      setIsCompleteOpen(true)
+    } catch (error) {
+      showServerError(error instanceof ApiError ? error.message : undefined)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <>
       <form
         noValidate
-        onSubmit={handleSubmit}
+        onSubmit={(event) => void handleSubmit(event)}
         className="flex w-full flex-col gap-12"
       >
         <div className="flex w-full flex-col gap-8">
@@ -83,6 +129,7 @@ export function TermsStep({ profile, onDone }: TermsStepProps) {
               checked={allAgreed}
               onCheckedChange={setAll}
               labelPlacement="end"
+              disabled={isLoadingTerms || terms.length === 0}
             >
               <span className="text-neutral-default-900 text-title-3-medium">
                 모두 동의합니다.
@@ -90,22 +137,43 @@ export function TermsStep({ profile, onDone }: TermsStepProps) {
             </Checkbox>
             <Divider />
             <div className="flex flex-col gap-3">
-              {TERMS.map((term) => {
-                const termLabel = `(${term.required ? "필수" : "선택"}) ${term.label}`
+              {terms.map((term) => {
+                const label = `(${term.isMandatory ? "필수" : "선택"}) ${
+                  TERM_LABELS[term.type] || term.typeDescription || term.type
+                }`
                 return (
-                  <div key={term.key} className="flex items-center gap-2">
+                  <div key={term.termsId} className="flex items-center gap-2">
                     <CheckButton
-                      checked={agreements[term.key]}
-                      onCheckedChange={(checked) => setOne(term.key, checked)}
-                      aria-label={termLabel}
+                      checked={agreements[term.termsId] === true}
+                      onCheckedChange={(checked) =>
+                        setOne(term.termsId, checked)
+                      }
+                      aria-label={label}
                     />
-                    <button
-                      type="button"
-                      className="text-left text-body-1-regular text-neutral-medium-600"
-                      onClick={() => setOne(term.key, !agreements[term.key])}
-                    >
-                      {termLabel}
-                    </button>
+                    {term.link ? (
+                      <a
+                        href={term.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-left text-body-1-regular text-neutral-medium-600 underline-offset-2 hover:underline"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {label}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-left text-body-1-regular text-neutral-medium-600"
+                        onClick={() =>
+                          setOne(
+                            term.termsId,
+                            !(agreements[term.termsId] === true),
+                          )
+                        }
+                      >
+                        {label}
+                      </button>
+                    )}
                   </div>
                 )
               })}
@@ -119,7 +187,8 @@ export function TermsStep({ profile, onDone }: TermsStepProps) {
           color="brand"
           size="md"
           className="w-full"
-          disabled={!requiredAgreed}
+          disabled={!requiredAgreed || isLoadingTerms}
+          isLoading={isSubmitting}
         >
           동의하고 시작하기
         </Button>

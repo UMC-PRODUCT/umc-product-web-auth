@@ -13,6 +13,7 @@ export type AuthErrorCode =
   | "INVALID_CREDENTIALS"
   | "SERVER_ERROR"
   | "EMAIL_TAKEN"
+  | "NICKNAME_TAKEN"
   | "CODE_MISMATCH"
   | "PHONE_TAKEN"
   | "SEND_FAILED"

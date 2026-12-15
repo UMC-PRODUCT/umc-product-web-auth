@@ -6,7 +6,13 @@ import {
 } from "@umc-product/react"
 import { type FormEvent, useState } from "react"
 
-import { isAuthError, requestEmailCode, verifyCode } from "@/api/authStub"
+import { isAuthError } from "@/api/authStub"
+import { ApiError } from "@/api/http"
+import {
+  resendRegisterEmailCode,
+  sendRegisterEmailCode,
+  verifyRegisterEmailCode,
+} from "@/api/signup"
 import { EMAIL_FORMAT_ERROR } from "@/lib/messages"
 import { useCodeVerification } from "@/lib/useCodeVerification"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
@@ -18,7 +24,10 @@ const EMAIL_TAKEN_ERROR = "이미 가입된 계정이 있어요"
 
 type EmailStepProps = {
   defaultEmail: string
-  onVerified: (email: string) => void
+  onVerified: (result: {
+    email: string
+    emailVerificationToken: string
+  }) => void
 }
 
 export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
@@ -26,6 +35,9 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
   const [email, setEmail] = useState(defaultEmail)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [emailVerificationId, setEmailVerificationId] = useState<number | null>(
+    null,
+  )
   const verification = useCodeVerification(email)
 
   const isSent = verification.sentTarget !== null
@@ -35,24 +47,47 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
     ? verification.canVerify
     : email !== "" && emailError !== EMAIL_TAKEN_ERROR
 
+  const showApiError = (error: unknown) => {
+    showServerError(error instanceof ApiError ? error.message : undefined)
+  }
+
   const sendCode = async (targetEmail: string) => {
     try {
-      await verification.send(targetEmail, requestEmailCode)
+      await verification.send(targetEmail, async (sendTo) => {
+        if (
+          emailVerificationId !== null &&
+          verification.sentTarget === sendTo
+        ) {
+          await resendRegisterEmailCode(emailVerificationId)
+          return
+        }
+        const result = await sendRegisterEmailCode(sendTo)
+        setEmailVerificationId(result.emailVerificationId)
+      })
     } catch (error) {
       if (isAuthError(error, "EMAIL_TAKEN")) {
         setEmailError(EMAIL_TAKEN_ERROR)
       } else {
-        showServerError()
+        showApiError(error)
       }
     }
   }
 
   const verify = async () => {
+    if (emailVerificationId === null) {
+      showServerError()
+      return
+    }
     try {
-      await verification.verify(verifyCode)
-      onVerified(email)
+      const result = await verification.verify((code) =>
+        verifyRegisterEmailCode(emailVerificationId, code),
+      )
+      onVerified({
+        email,
+        emailVerificationToken: result.emailVerificationToken,
+      })
     } catch (error) {
-      if (!isAuthError(error, "CODE_MISMATCH")) showServerError()
+      if (!isAuthError(error, "CODE_MISMATCH")) showApiError(error)
     }
   }
 
@@ -64,10 +99,10 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (isSent) {
-      verify()
+      void verify()
       return
     }
-    if (validateEmail()) sendCode(email)
+    if (validateEmail()) void sendCode(email)
   }
 
   return (
@@ -88,6 +123,9 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
             onChange={(event) => {
               setEmail(event.target.value)
               setEmailError(null)
+              if (verification.sentTarget !== event.target.value) {
+                setEmailVerificationId(null)
+              }
             }}
             onBlur={validateEmail}
             invalid={emailError !== null}
@@ -102,7 +140,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
               size="md"
               disabled={!canResend}
               isLoading={verification.pendingAction === "send"}
-              onClick={() => sendCode(email)}
+              onClick={() => void sendCode(email)}
               className="mt-[27px] shrink-0"
             >
               인증하기
@@ -144,7 +182,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
       <EmailCodeHelpDialog
         open={isHelpOpen}
         onOpenChange={setIsHelpOpen}
-        onResend={() => sendCode(verification.sentTarget ?? email)}
+        onResend={() => void sendCode(verification.sentTarget ?? email)}
       />
     </form>
   )

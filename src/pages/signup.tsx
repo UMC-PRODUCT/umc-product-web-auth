@@ -28,6 +28,8 @@ function SignupPage() {
   const navigate = useNavigate()
   const [step, setStep] = useState<SignupStep>("email")
   const [email, setEmail] = useState("")
+  const [emailVerificationToken, setEmailVerificationToken] = useState("")
+  const [password, setPassword] = useState("")
   const [profile, setProfile] = useState<SignupProfile | null>(null)
 
   const showLoginLink = step === "email" || step === "password"
@@ -60,8 +62,12 @@ function SignupPage() {
           {step === "email" && (
             <EmailStep
               defaultEmail={email}
-              onVerified={(verifiedEmail) => {
+              onVerified={({
+                email: verifiedEmail,
+                emailVerificationToken: token,
+              }) => {
                 setEmail(verifiedEmail)
+                setEmailVerificationToken(token)
                 setStep("password")
               }}
             />
@@ -69,7 +75,9 @@ function SignupPage() {
           {step === "password" && (
             <PasswordStep
               email={email}
-              onDone={() => {
+              defaultPassword={password}
+              onDone={(nextPassword) => {
+                setPassword(nextPassword)
                 setStep("profile")
               }}
             />
@@ -86,6 +94,8 @@ function SignupPage() {
           {step === "terms" && profile !== null && (
             <TermsStep
               profile={profile}
+              password={password}
+              emailVerificationToken={emailVerificationToken}
               onDone={() => {
                 void navigate({ to: "/login" })
               }}
