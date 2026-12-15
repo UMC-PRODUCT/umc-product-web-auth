@@ -4,6 +4,7 @@ import {
   findPasswordIssue,
   formatPhone,
   isValidEmail,
+  isValidName,
   isValidNickname,
   isValidPhone,
   toPhoneDigits,
@@ -17,6 +18,19 @@ describe("isValidEmail", () => {
     [`${"a".repeat(95)}@a.com`, false],
   ])("%s → %s", (email, expected) => {
     expect(isValidEmail(email)).toBe(expected)
+  })
+})
+
+describe("isValidName", () => {
+  it.each([
+    ["김", true],
+    ["김유엠", true],
+    ["김유앤앤앤", true],
+    ["", false],
+    [" ", false],
+    ["여섯글자임다", false],
+  ])("%s → %s", (name, expected) => {
+    expect(isValidName(name)).toBe(expected)
   })
 })
 

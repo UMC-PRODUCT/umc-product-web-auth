@@ -10,11 +10,19 @@ const PHONE_DIGITS_PATTERN = /^01[016-9]\d{7,8}$/
 const PHONE_MAX_DIGITS = 11
 
 const NICKNAME_PATTERN = /^[가-힣]{1,4}$/
+const NAME_MAX_LENGTH = 5
 
 export const VERIFICATION_CODE_LENGTH = 6
+export const NAME_INPUT_MAX_LENGTH = NAME_MAX_LENGTH
+export const NICKNAME_INPUT_MAX_LENGTH = 4
 
 export function isValidEmail(email: string) {
   return email.length <= EMAIL_MAX_LENGTH && EMAIL_PATTERN.test(email)
+}
+
+export function isValidName(name: string) {
+  const trimmed = name.trim()
+  return trimmed.length >= 1 && trimmed.length <= NAME_MAX_LENGTH
 }
 
 export function isValidNickname(nickname: string) {
