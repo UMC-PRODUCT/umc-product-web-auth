@@ -94,6 +94,42 @@ describe("useCodeVerification", () => {
     expect(result.current.needsNewCode).toBe(true)
   })
 
+  it("발송이 진행 중이면 검증·재발송을 실행하지 않는다", async () => {
+    const { result } = renderHook(() => useCodeVerification(TARGET))
+    await act(() => result.current.send(TARGET, sendSucceeds))
+    act(() => result.current.changeCode("123456"))
+
+    let finishSend: () => void = () => {}
+    const pendingSend = new Promise<void>((resolve) => {
+      finishSend = resolve
+    })
+    let sendDone: Promise<unknown> = Promise.resolve()
+    act(() => {
+      sendDone = result.current.send(TARGET, () => pendingSend)
+    })
+    expect(result.current.pendingAction).toBe("send")
+
+    const verifyRequest = vi.fn(() => Promise.resolve("token"))
+    const secondSend = vi.fn(sendSucceeds)
+    await act(async () => {
+      await expect(result.current.verify(verifyRequest)).resolves.toBe(
+        undefined,
+      )
+      await expect(result.current.send(TARGET, secondSend)).resolves.toBe(
+        undefined,
+      )
+    })
+    expect(verifyRequest).not.toHaveBeenCalled()
+    expect(secondSend).not.toHaveBeenCalled()
+    expect(result.current.pendingAction).toBe("send")
+
+    await act(async () => {
+      finishSend()
+      await sendDone
+    })
+    expect(result.current.pendingAction).toBeNull()
+  })
+
   it("reset 하면 발급 대상과 코드 상태가 초기화된다", async () => {
     const { result } = renderHook(() => useCodeVerification(TARGET))
     await act(() => result.current.send(TARGET, sendSucceeds))

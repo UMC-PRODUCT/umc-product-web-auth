@@ -63,7 +63,8 @@ export function ResetPasswordVerifyForm({
   const canAuthenticate =
     isEmailValid && (!isSent || !isSameAsSent || verification.needsNewCode)
 
-  const canGoNext = name.trim() !== "" && verification.canVerify
+  // 발송 중에는 검증을 시작하지 않는다. 대기 중인 발송이 끝나면 sentTarget·ID가 바뀔 수 있다.
+  const canGoNext = name.trim() !== "" && verification.canVerify && !isSending
   const codeUnlocked = verification.sentTarget === email
 
   const showApiError = (error: unknown) => {
@@ -111,6 +112,7 @@ export function ResetPasswordVerifyForm({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!canGoNext) return
     if (emailVerificationId === null) {
       showServerError()
       return
@@ -119,6 +121,7 @@ export function ResetPasswordVerifyForm({
       const result = await verification.verify((code) =>
         verifyPasswordResetCode(emailVerificationId, code),
       )
+      if (!result) return
       onVerified({
         email,
         emailVerificationToken: result.emailVerificationToken,

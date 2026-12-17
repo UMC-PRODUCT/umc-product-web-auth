@@ -66,9 +66,10 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
    * 다음 버튼 활성 조건
    * - 발송 전: 이메일이 비어 있지 않고 기가입 에러가 아니면 활성 → 최초 발송.
    * - 발송 후: 입력 이메일이 sentTarget과 같고, 6자리 코드·타이머가 유효할 때만 활성 → 검증.
+   *   새 발송·재전송이 진행 중이면 막는다. 끝나면 sentTarget·ID가 바뀔 수 있다.
    */
   const canSubmit = isSent
-    ? verification.canVerify
+    ? verification.canVerify && !isSending
     : email !== "" && emailError !== EMAIL_TAKEN_ERROR
 
   const showApiError = (error: unknown) => {
@@ -119,6 +120,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
   }
 
   const verify = async () => {
+    if (!canSubmit) return
     if (emailVerificationId === null) {
       showServerError()
       return
@@ -127,6 +129,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
       const result = await verification.verify((code) =>
         verifyRegisterEmailCode(emailVerificationId, code),
       )
+      if (!result) return
       onVerified({
         email,
         emailVerificationToken: result.emailVerificationToken,
