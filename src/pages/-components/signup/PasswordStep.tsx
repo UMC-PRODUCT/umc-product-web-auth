@@ -6,11 +6,16 @@ import { findPasswordIssue } from "@/lib/validation"
 
 type PasswordStepProps = {
   email: string
-  onDone: () => void
+  defaultPassword?: string
+  onDone: (password: string) => void
 }
 
-export function PasswordStep({ email, onDone }: PasswordStepProps) {
-  const [password, setPassword] = useState("")
+export function PasswordStep({
+  email,
+  defaultPassword = "",
+  onDone,
+}: PasswordStepProps) {
+  const [password, setPassword] = useState(defaultPassword)
   const [isTouched, setIsTouched] = useState(false)
 
   const issue = findPasswordIssue(password)
@@ -18,7 +23,7 @@ export function PasswordStep({ email, onDone }: PasswordStepProps) {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (issue === null) onDone()
+    if (issue === null) onDone(password)
   }
 
   return (

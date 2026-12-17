@@ -28,7 +28,11 @@ function SignupPage() {
   const navigate = useNavigate()
   const [step, setStep] = useState<SignupStep>("email")
   const [email, setEmail] = useState("")
+  const [emailVerificationToken, setEmailVerificationToken] = useState("")
+  const [password, setPassword] = useState("")
   const [profile, setProfile] = useState<SignupProfile | null>(null)
+  // 가입 요청 중이거나 가입이 끝난 뒤에는 이전 단계로 돌아가지 못하게 한다.
+  const [isRegistering, setIsRegistering] = useState(false)
 
   const showLoginLink = step === "email" || step === "password"
 
@@ -48,6 +52,7 @@ function SignupPage() {
         size="md"
         leadingIcon={<ChevronLeftIcon size={16} />}
         onClick={handleBack}
+        disabled={isRegistering}
         className="absolute top-10 left-8 z-10"
       >
         이전
@@ -60,8 +65,12 @@ function SignupPage() {
           {step === "email" && (
             <EmailStep
               defaultEmail={email}
-              onVerified={(verifiedEmail) => {
+              onVerified={({
+                email: verifiedEmail,
+                emailVerificationToken: token,
+              }) => {
                 setEmail(verifiedEmail)
+                setEmailVerificationToken(token)
                 setStep("password")
               }}
             />
@@ -69,7 +78,9 @@ function SignupPage() {
           {step === "password" && (
             <PasswordStep
               email={email}
-              onDone={() => {
+              defaultPassword={password}
+              onDone={(nextPassword) => {
+                setPassword(nextPassword)
                 setStep("profile")
               }}
             />
@@ -86,6 +97,9 @@ function SignupPage() {
           {step === "terms" && profile !== null && (
             <TermsStep
               profile={profile}
+              password={password}
+              emailVerificationToken={emailVerificationToken}
+              onRegisteringChange={setIsRegistering}
               onDone={() => {
                 void navigate({ to: "/login" })
               }}

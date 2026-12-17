@@ -175,6 +175,7 @@ export function ResetPasswordVerifyForm({
         open={isHelpOpen}
         onOpenChange={setIsHelpOpen}
         onResend={() => void resendCode()}
+        resendDisabled={verification.pendingAction === "send"}
       />
     </form>
   )
