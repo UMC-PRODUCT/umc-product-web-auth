@@ -40,13 +40,29 @@ export function ResetPasswordVerifyForm({
   const [email, setEmail] = useState(defaultEmail)
   const [hasEmailError, setHasEmailError] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  // 서버 인증 세션 ID. sentTarget과 항상 같은 발송을 가리켜야 한다.
+  // 입력란만 수정할 때는 지우지 않는다. 새 발송 성공 시에만 갱신한다.
   const [emailVerificationId, setEmailVerificationId] = useState<number | null>(
     null,
   )
   const verification = useCodeVerification(email)
 
+  const isSent = verification.sentTarget !== null
   const isEmailValid = isValidEmail(email)
-  const canSend = isEmailValid && verification.needsNewCode
+  const isSameAsSent =
+    verification.sentTarget !== null && email === verification.sentTarget
+  const isSending = verification.pendingAction === "send"
+
+  /**
+   * 인증하기 버튼 활성 조건
+   * - 이메일 형식이 유효해야 한다.
+   * - 발송 전: 즉시 활성 → 누르면 최초 발송(send).
+   * - 이메일을 발송 주소와 다르게 바꾼 경우: 즉시 활성 → 누르면 새 발송(send).
+   * - 이메일이 발송 주소와 같은 경우: needsNewCode 일 때만 활성 → 누르면 재전송(resend).
+   */
+  const canAuthenticate =
+    isEmailValid && (!isSent || !isSameAsSent || verification.needsNewCode)
+
   const canGoNext = name.trim() !== "" && verification.canVerify
   const codeUnlocked = verification.sentTarget === email
 
@@ -54,6 +70,7 @@ export function ResetPasswordVerifyForm({
     showServerError(error instanceof ApiError ? error.message : undefined)
   }
 
+  /** 최초 발송 또는 이메일 변경 후 새 인증 세션. sentTarget·emailVerificationId를 함께 갱신한다. */
   const sendCode = async (targetEmail: string) => {
     try {
       await verification.send(targetEmail, async (sendTo) => {
@@ -65,19 +82,31 @@ export function ResetPasswordVerifyForm({
     }
   }
 
+  /**
+   * 같은 이메일·같은 ID로만 재전송.
+   * sentTarget·emailVerificationId는 바꾸지 않는다.
+   * 새 발송과 겹치면 ID/발송 대상이 어긋날 수 있어, 발송 중에는 호출하지 않는다.
+   */
   const resendCode = async () => {
-    const targetEmail = verification.sentTarget ?? email
-    if (emailVerificationId === null || targetEmail !== email) {
-      await sendCode(email)
+    if (isSending) return
+    const sentTarget = verification.sentTarget
+    if (emailVerificationId === null || sentTarget === null) {
+      showServerError()
       return
     }
     try {
-      await verification.send(targetEmail, async () => {
+      await verification.send(sentTarget, async () => {
         await resendPasswordResetCode(emailVerificationId)
       })
     } catch (error) {
       showApiError(error)
     }
+  }
+
+  /** 인증하기: 같은 이메일이면 재전송, 다른 이메일이면 새 발송. */
+  const handleAuthenticate = () => {
+    if (isSameAsSent) void resendCode()
+    else void sendCode(email)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -102,7 +131,7 @@ export function ResetPasswordVerifyForm({
   return (
     <form
       noValidate
-      onSubmit={handleSubmit}
+      onSubmit={(event) => void handleSubmit(event)}
       className="flex w-full flex-col gap-3"
     >
       <div className="flex w-full flex-col gap-5">
@@ -123,10 +152,10 @@ export function ResetPasswordVerifyForm({
             clearable={false}
             value={email}
             onChange={(event) => {
+              // 입력만 바꿀 때는 emailVerificationId를 유지한다.
+              // 원래 발송 주소로 되돌리면 기존 코드·ID로 검증할 수 있다.
               setEmail(event.target.value)
               setHasEmailError(false)
-              setEmailVerificationId(null)
-              verification.reset()
             }}
             onBlur={() => setHasEmailError(email !== "" && !isEmailValid)}
             invalid={hasEmailError}
@@ -136,11 +165,11 @@ export function ResetPasswordVerifyForm({
           <Button
             type="button"
             variant="weak"
-            color={canSend ? "brand" : "neutral"}
+            color={canAuthenticate ? "brand" : "neutral"}
             size="md"
-            disabled={!canSend}
-            isLoading={verification.pendingAction === "send"}
-            onClick={() => sendCode(email)}
+            disabled={!canAuthenticate}
+            isLoading={isSending}
+            onClick={handleAuthenticate}
             className="mt-[27px] shrink-0"
           >
             인증하기
@@ -158,7 +187,13 @@ export function ResetPasswordVerifyForm({
           errorMessage={codeUnlocked ? verification.codeError : undefined}
           info={
             codeUnlocked && (
-              <TextInfoButton onClick={() => setIsHelpOpen(true)}>
+              <TextInfoButton
+                onClick={() => {
+                  // 발송 중 도움말 재전송과 새 발송이 겹치지 않도록 진입을 막는다.
+                  if (isSending) return
+                  setIsHelpOpen(true)
+                }}
+              >
                 인증 메일이 안 왔나요?
               </TextInfoButton>
             )
@@ -175,7 +210,7 @@ export function ResetPasswordVerifyForm({
         open={isHelpOpen}
         onOpenChange={setIsHelpOpen}
         onResend={() => void resendCode()}
-        resendDisabled={verification.pendingAction === "send"}
+        resendDisabled={isSending}
       />
     </form>
   )
