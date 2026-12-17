@@ -160,7 +160,32 @@ export async function checkNicknameAvailability(input: {
   }
 }
 
-export async function listActiveTerms(): Promise<SignupTerm[]> {
+let activeTermsCache: SignupTerm[] | null = null
+let activeTermsRequest: Promise<SignupTerm[]> | null = null
+
+/** 이미 받아 둔 약관. 아직 없으면 null. */
+export function peekActiveTerms() {
+  return activeTermsCache
+}
+
+/** 약관을 한 번만 요청하고, 이후에는 캐시를 재사용한다. 실패하면 다음 호출에서 다시 요청한다. */
+export function listActiveTerms() {
+  if (activeTermsCache) return Promise.resolve(activeTermsCache)
+  if (!activeTermsRequest) {
+    activeTermsRequest = fetchActiveTerms()
+      .then((terms) => {
+        activeTermsCache = terms
+        return terms
+      })
+      .catch((error) => {
+        activeTermsRequest = null
+        throw error
+      })
+  }
+  return activeTermsRequest
+}
+
+async function fetchActiveTerms(): Promise<SignupTerm[]> {
   const result = await apiRequest<ActiveTermsResponse>("/api/v1/terms", {
     method: "GET",
   })

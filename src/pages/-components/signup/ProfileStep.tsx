@@ -4,12 +4,12 @@ import {
   type SelectOption,
   TextFieldBox,
 } from "@umc-product/react"
-import { type FormEvent, useRef, useState } from "react"
+import { type FormEvent, useEffect, useRef, useState } from "react"
 
 import { listSchools, type School } from "@/api/account-recovery"
 import { isAuthError } from "@/api/authStub"
 import { ApiError } from "@/api/http"
-import { checkNicknameAvailability } from "@/api/signup"
+import { checkNicknameAvailability, listActiveTerms } from "@/api/signup"
 import { SERVER_ERROR_MESSAGE } from "@/lib/messages"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
 import {
@@ -40,7 +40,6 @@ export function ProfileStep({
 }: ProfileStepProps) {
   const showServerError = useServerErrorToast()
   const checkRequestIdRef = useRef(0)
-  const schoolsRequested = useRef(false)
   const [schools, setSchools] = useState<School[]>([])
   const [schoolId, setSchoolId] = useState<string | null>(
     defaultProfile?.schoolId ?? null,
@@ -57,16 +56,36 @@ export function ProfileStep({
     showServerError(error instanceof ApiError ? error.message : undefined)
   }
 
+  // 진입 시 불러오기에 실패했을 때 Select 를 누르면 다시 시도한다.
+  // listSchools 가 캐시·진행 중 요청을 공유하므로 중복 호출해도 요청은 한 번이다.
   const ensureSchools = () => {
-    if (schoolsRequested.current) return
-    schoolsRequested.current = true
-    listSchools()
-      .then(setSchools)
-      .catch((error) => {
-        schoolsRequested.current = false
-        showApiError(error)
-      })
+    if (schools.length > 0) return
+    listSchools().then(setSchools).catch(showApiError)
   }
+
+  // 약관에서 이전으로 복원될 때도 Select 를 건드리지 않고 제출할 수 있게
+  // 화면 진입 시 학교 목록을 채운다.
+  useEffect(() => {
+    let cancelled = false
+    listSchools()
+      .then((nextSchools) => {
+        if (!cancelled) setSchools(nextSchools)
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          showServerError(error instanceof ApiError ? error.message : undefined)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [showServerError])
+
+  // 다음 단계(약관)에서 기다리지 않도록 미리 받아 둔다.
+  // 실패해도 약관 단계에서 다시 요청하고 오류를 안내하므로 여기서는 알리지 않는다.
+  useEffect(() => {
+    listActiveTerms().catch(() => {})
+  }, [])
 
   const schoolOptions: SelectOption[] = schools.map((school) => ({
     value: String(school.schoolId),
@@ -76,12 +95,15 @@ export function ProfileStep({
   const hasValidName = isValidName(name)
   const hasValidNickname = isValidNickname(nickname)
   const canCheckNickname = hasValidNickname && schoolId !== null
-  const canSubmit =
-    schoolId !== null && hasValidName && hasValidNickname && nicknameChecked
-
   const selectedSchool = schools.find(
     (school) => String(school.schoolId) === schoolId,
   )
+  // 목록이 아직 없으면 selectedSchool이 없어 제출이 막히므로, 로드 완료 후만 활성.
+  const canSubmit =
+    selectedSchool !== undefined &&
+    hasValidName &&
+    hasValidNickname &&
+    nicknameChecked
 
   const invalidateNicknameCheck = () => {
     checkRequestIdRef.current += 1

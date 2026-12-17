@@ -2,7 +2,12 @@ import { Button, CheckButton, Checkbox, Divider } from "@umc-product/react"
 import { type FormEvent, useEffect, useState } from "react"
 
 import { ApiError } from "@/api/http"
-import { listActiveTerms, registerByEmail, type SignupTerm } from "@/api/signup"
+import {
+  listActiveTerms,
+  peekActiveTerms,
+  registerByEmail,
+  type SignupTerm,
+} from "@/api/signup"
 import { useServerErrorToast } from "@/lib/useServerErrorToast"
 
 import { type SignupProfile } from "./ProfileStep"
@@ -13,6 +18,10 @@ type TermsStepProps = {
   password: string
   emailVerificationToken: string
   onDone: () => void
+}
+
+function toInitialAgreements(terms: SignupTerm[]) {
+  return Object.fromEntries(terms.map((term) => [term.termsId, false]))
 }
 
 const TERM_LABELS: Record<SignupTerm["type"], string> = {
@@ -29,22 +38,27 @@ export function TermsStep({
   onDone,
 }: TermsStepProps) {
   const showServerError = useServerErrorToast()
-  const [terms, setTerms] = useState<SignupTerm[]>([])
-  const [agreements, setAgreements] = useState<Record<number, boolean>>({})
-  const [isLoadingTerms, setIsLoadingTerms] = useState(true)
+  // 프로필 단계에서 미리 받아 둔 약관이 있으면 첫 렌더부터 바로 그린다.
+  const [terms, setTerms] = useState<SignupTerm[]>(
+    () => peekActiveTerms() ?? [],
+  )
+  const [agreements, setAgreements] = useState<Record<number, boolean>>(() =>
+    toInitialAgreements(peekActiveTerms() ?? []),
+  )
+  const [isLoadingTerms, setIsLoadingTerms] = useState(
+    () => peekActiveTerms() === null,
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
 
   useEffect(() => {
+    if (peekActiveTerms() !== null) return
     let cancelled = false
-    setIsLoadingTerms(true)
     listActiveTerms()
       .then((activeTerms) => {
         if (cancelled) return
         setTerms(activeTerms)
-        setAgreements(
-          Object.fromEntries(activeTerms.map((term) => [term.termsId, false])),
-        )
+        setAgreements(toInitialAgreements(activeTerms))
       })
       .catch((error) => {
         if (cancelled) return
