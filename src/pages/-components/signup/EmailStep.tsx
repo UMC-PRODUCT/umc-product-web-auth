@@ -42,7 +42,11 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
 
   const isSent = verification.sentTarget !== null
   const isEmailValid = isValidEmail(email)
-  const canResend = isEmailValid && verification.needsNewCode
+  const isSameAsSent =
+    verification.sentTarget !== null && email === verification.sentTarget
+  // 발송 후에는 이메일을 바꾼 경우에만 인증하기로 새 세션을 연다.
+  const canAuthenticate =
+    isSent && isEmailValid && !isSameAsSent && emailError !== EMAIL_TAKEN_ERROR
   const canSubmit = isSent
     ? verification.canVerify
     : email !== "" && emailError !== EMAIL_TAKEN_ERROR
@@ -51,16 +55,10 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
     showServerError(error instanceof ApiError ? error.message : undefined)
   }
 
+  /** 최초 발송 또는 이메일 변경 후 새 인증 세션 시작 */
   const sendCode = async (targetEmail: string) => {
     try {
       await verification.send(targetEmail, async (sendTo) => {
-        if (
-          emailVerificationId !== null &&
-          verification.sentTarget === sendTo
-        ) {
-          await resendRegisterEmailCode(emailVerificationId)
-          return
-        }
         const result = await sendRegisterEmailCode(sendTo)
         setEmailVerificationId(result.emailVerificationId)
       })
@@ -70,6 +68,22 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
       } else {
         showApiError(error)
       }
+    }
+  }
+
+  /** 같은 이메일·같은 ID로만 재전송. 저장된 이메일/ID는 바꾸지 않는다. */
+  const resendCode = async () => {
+    const sentTarget = verification.sentTarget
+    if (emailVerificationId === null || sentTarget === null) {
+      showServerError()
+      return
+    }
+    try {
+      await verification.send(sentTarget, async () => {
+        await resendRegisterEmailCode(emailVerificationId)
+      })
+    } catch (error) {
+      showApiError(error)
     }
   }
 
@@ -123,9 +137,6 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
             onChange={(event) => {
               setEmail(event.target.value)
               setEmailError(null)
-              if (verification.sentTarget !== event.target.value) {
-                setEmailVerificationId(null)
-              }
             }}
             onBlur={validateEmail}
             invalid={emailError !== null}
@@ -136,9 +147,9 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
             <Button
               type="button"
               variant="weak"
-              color={canResend ? "brand" : "neutral"}
+              color={canAuthenticate ? "brand" : "neutral"}
               size="md"
-              disabled={!canResend}
+              disabled={!canAuthenticate}
               isLoading={verification.pendingAction === "send"}
               onClick={() => void sendCode(email)}
               className="mt-[27px] shrink-0"
@@ -182,7 +193,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
       <EmailCodeHelpDialog
         open={isHelpOpen}
         onOpenChange={setIsHelpOpen}
-        onResend={() => void sendCode(verification.sentTarget ?? email)}
+        onResend={() => void resendCode()}
       />
     </form>
   )

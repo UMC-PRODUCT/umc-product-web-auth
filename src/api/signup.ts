@@ -32,7 +32,16 @@ export type RegisterByEmailResult = {
 }
 
 type SendEmailVerificationResponse = {
-  emailVerificationId?: number
+  // OpenAPI는 int64지만 실제 응답은 문자열로 내려오는 경우가 있다.
+  emailVerificationId?: number | string
+}
+
+function readEmailVerificationId(value: unknown) {
+  const id = Number(value)
+  if (!Number.isFinite(id)) {
+    throw new ApiError("이메일 인증 ID를 받지 못했습니다.", 500)
+  }
+  return id
 }
 
 type CompleteEmailVerificationResponse = {
@@ -95,10 +104,9 @@ export async function sendRegisterEmailCode(email: string) {
       method: "POST",
     },
   )
-  if (typeof result.emailVerificationId !== "number") {
-    throw new ApiError("이메일 인증 ID를 받지 못했습니다.", 500)
+  return {
+    emailVerificationId: readEmailVerificationId(result.emailVerificationId),
   }
-  return { emailVerificationId: result.emailVerificationId }
 }
 
 export function resendRegisterEmailCode(emailVerificationId: number) {
