@@ -17,6 +17,12 @@ type TermsStepProps = {
   profile: SignupProfile
   password: string
   emailVerificationToken: string
+  /**
+   * 가입 요청이 시작되면 true, 실패하면 false로 알린다. 성공하면 계정이 이미 생성된 것이므로
+   * true를 유지한다. 부모는 이 값으로 "이전" 버튼을 막아 요청 중·완료 후 TermsStep이
+   * 언마운트되어 완료 Dialog를 놓치지 않게 한다.
+   */
+  onRegisteringChange: (registering: boolean) => void
   onDone: () => void
 }
 
@@ -35,6 +41,7 @@ export function TermsStep({
   profile,
   password,
   emailVerificationToken,
+  onRegisteringChange,
   onDone,
 }: TermsStepProps) {
   const showServerError = useServerErrorToast()
@@ -93,6 +100,7 @@ export function TermsStep({
     event.preventDefault()
     if (!requiredAgreed || isSubmitting || terms.length === 0) return
     setIsSubmitting(true)
+    onRegisteringChange(true)
     try {
       await registerByEmail({
         rawPassword: password,
@@ -107,6 +115,7 @@ export function TermsStep({
       })
       setIsCompleteOpen(true)
     } catch (error) {
+      onRegisteringChange(false)
       showServerError(error instanceof ApiError ? error.message : undefined)
     } finally {
       setIsSubmitting(false)

@@ -31,6 +31,8 @@ function SignupPage() {
   const [emailVerificationToken, setEmailVerificationToken] = useState("")
   const [password, setPassword] = useState("")
   const [profile, setProfile] = useState<SignupProfile | null>(null)
+  // 가입 요청 중이거나 가입이 끝난 뒤에는 이전 단계로 돌아가지 못하게 한다.
+  const [isRegistering, setIsRegistering] = useState(false)
 
   const showLoginLink = step === "email" || step === "password"
 
@@ -50,6 +52,7 @@ function SignupPage() {
         size="md"
         leadingIcon={<ChevronLeftIcon size={16} />}
         onClick={handleBack}
+        disabled={isRegistering}
         className="absolute top-10 left-8 z-10"
       >
         이전
@@ -96,6 +99,7 @@ function SignupPage() {
               profile={profile}
               password={password}
               emailVerificationToken={emailVerificationToken}
+              onRegisteringChange={setIsRegistering}
               onDone={() => {
                 void navigate({ to: "/login" })
               }}
