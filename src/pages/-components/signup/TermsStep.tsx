@@ -1,5 +1,5 @@
 import { Button, CheckButton, Checkbox, Divider } from "@umc-product/react"
-import { type FormEvent, useEffect, useState } from "react"
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 
 import { ApiError } from "@/api/http"
 import {
@@ -55,29 +55,39 @@ export function TermsStep({
   const [isLoadingTerms, setIsLoadingTerms] = useState(
     () => peekActiveTerms() === null,
   )
+  const [termsLoadFailed, setTermsLoadFailed] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
+  const isMountedRef = useRef(true)
 
-  useEffect(() => {
-    if (peekActiveTerms() !== null) return
-    let cancelled = false
+  // 최초 진입과 "다시 불러오기"에서 함께 쓴다. 언마운트 뒤에 도착한 응답은 무시한다.
+  const loadTerms = useCallback(() => {
+    // 실패 상태는 성공했을 때만 해제한다. 재시도 중에도 "다시 불러오기" 버튼이 로딩으로 남게 하기 위함.
+    setIsLoadingTerms(true)
     listActiveTerms()
       .then((activeTerms) => {
-        if (cancelled) return
+        if (!isMountedRef.current) return
+        setTermsLoadFailed(false)
         setTerms(activeTerms)
         setAgreements(toInitialAgreements(activeTerms))
       })
       .catch((error) => {
-        if (cancelled) return
+        if (!isMountedRef.current) return
+        setTermsLoadFailed(true)
         showServerError(error instanceof ApiError ? error.message : undefined)
       })
       .finally(() => {
-        if (!cancelled) setIsLoadingTerms(false)
+        if (isMountedRef.current) setIsLoadingTerms(false)
       })
-    return () => {
-      cancelled = true
-    }
   }, [showServerError])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    if (peekActiveTerms() === null) loadTerms()
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [loadTerms])
 
   const requiredTerms = terms.filter((term) => term.isMandatory)
   const requiredAgreed = requiredTerms.every(
@@ -85,6 +95,8 @@ export function TermsStep({
   )
   const allAgreed =
     terms.length > 0 && terms.every((term) => agreements[term.termsId] === true)
+  // 빈 목록이면 requiredAgreed가 항상 참이 되므로, 약관을 정상적으로 받은 경우에만 제출을 허용한다.
+  const canSubmit = !isLoadingTerms && terms.length > 0 && requiredAgreed
 
   const setAll = (checked: boolean) => {
     setAgreements(
@@ -98,7 +110,7 @@ export function TermsStep({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!requiredAgreed || isSubmitting || terms.length === 0) return
+    if (!canSubmit || isSubmitting) return
     setIsSubmitting(true)
     onRegisteringChange(true)
     try {
@@ -159,6 +171,14 @@ export function TermsStep({
               </span>
             </Checkbox>
             <Divider />
+            {termsLoadFailed && (
+              <p
+                role="alert"
+                className="text-body-1-regular text-neutral-medium-600"
+              >
+                약관을 불러오지 못했어요. 다시 시도해 주세요.
+              </p>
+            )}
             <div className="flex flex-col gap-3">
               {terms.map((term) => {
                 const label = `(${term.isMandatory ? "필수" : "선택"}) ${
@@ -204,17 +224,31 @@ export function TermsStep({
           </div>
         </div>
 
-        <Button
-          type="submit"
-          variant={requiredAgreed ? "fill" : "weak"}
-          color="brand"
-          size="md"
-          className="w-full"
-          disabled={!requiredAgreed || isLoadingTerms}
-          isLoading={isSubmitting}
-        >
-          동의하고 시작하기
-        </Button>
+        {termsLoadFailed ? (
+          <Button
+            type="button"
+            variant="fill"
+            color="brand"
+            size="md"
+            className="w-full"
+            onClick={loadTerms}
+            isLoading={isLoadingTerms}
+          >
+            약관 다시 불러오기
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            variant={canSubmit ? "fill" : "weak"}
+            color="brand"
+            size="md"
+            className="w-full"
+            disabled={!canSubmit}
+            isLoading={isSubmitting}
+          >
+            동의하고 시작하기
+          </Button>
+        )}
       </form>
 
       <SignupCompleteDialog open={isCompleteOpen} onConfirm={onDone} />
