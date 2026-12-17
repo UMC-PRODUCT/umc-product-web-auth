@@ -66,9 +66,10 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
    * 다음 버튼 활성 조건
    * - 발송 전: 이메일이 비어 있지 않고 기가입 에러가 아니면 활성 → 최초 발송.
    * - 발송 후: 입력 이메일이 sentTarget과 같고, 6자리 코드·타이머가 유효할 때만 활성 → 검증.
+   *   새 발송·재전송이 진행 중이면 막는다. 끝나면 sentTarget·ID가 바뀔 수 있다.
    */
   const canSubmit = isSent
-    ? verification.canVerify
+    ? verification.canVerify && !isSending
     : email !== "" && emailError !== EMAIL_TAKEN_ERROR
 
   const showApiError = (error: unknown) => {
@@ -119,6 +120,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
   }
 
   const verify = async () => {
+    if (!canSubmit) return
     if (emailVerificationId === null) {
       showServerError()
       return
@@ -127,6 +129,7 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
       const result = await verification.verify((code) =>
         verifyRegisterEmailCode(emailVerificationId, code),
       )
+      if (!result) return
       onVerified({
         email,
         emailVerificationToken: result.emailVerificationToken,
@@ -193,25 +196,29 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
           )}
         </div>
         {isSent && (
+          // 입력 이메일이 발송 주소와 다르면 잠근다. 원래 주소로 되돌리면 다시 열린다.
           <VerificationCodeField
             label="인증 번호"
             placeholder="숫자 6자리"
             clearable={false}
+            disabled={!isSameAsSent}
             value={verification.code}
             onChange={(event) => verification.changeCode(event.target.value)}
-            timer={verification.timer}
-            invalid={verification.codeError !== null}
-            errorMessage={verification.codeError}
+            timer={isSameAsSent ? verification.timer : undefined}
+            invalid={isSameAsSent && verification.codeError !== null}
+            errorMessage={isSameAsSent ? verification.codeError : undefined}
             info={
-              <TextInfoButton
-                onClick={() => {
-                  // 발송 중 도움말 재전송과 새 발송이 겹치지 않도록 진입을 막는다.
-                  if (isSending) return
-                  setIsHelpOpen(true)
-                }}
-              >
-                인증 메일이 안 왔나요?
-              </TextInfoButton>
+              isSameAsSent && (
+                <TextInfoButton
+                  onClick={() => {
+                    // 발송 중 도움말 재전송과 새 발송이 겹치지 않도록 진입을 막는다.
+                    if (isSending) return
+                    setIsHelpOpen(true)
+                  }}
+                >
+                  인증 메일이 안 왔나요?
+                </TextInfoButton>
+              )
             }
           />
         )}
