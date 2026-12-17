@@ -193,25 +193,29 @@ export function EmailStep({ defaultEmail, onVerified }: EmailStepProps) {
           )}
         </div>
         {isSent && (
+          // 입력 이메일이 발송 주소와 다르면 잠근다. 원래 주소로 되돌리면 다시 열린다.
           <VerificationCodeField
             label="인증 번호"
             placeholder="숫자 6자리"
             clearable={false}
+            disabled={!isSameAsSent}
             value={verification.code}
             onChange={(event) => verification.changeCode(event.target.value)}
-            timer={verification.timer}
-            invalid={verification.codeError !== null}
-            errorMessage={verification.codeError}
+            timer={isSameAsSent ? verification.timer : undefined}
+            invalid={isSameAsSent && verification.codeError !== null}
+            errorMessage={isSameAsSent ? verification.codeError : undefined}
             info={
-              <TextInfoButton
-                onClick={() => {
-                  // 발송 중 도움말 재전송과 새 발송이 겹치지 않도록 진입을 막는다.
-                  if (isSending) return
-                  setIsHelpOpen(true)
-                }}
-              >
-                인증 메일이 안 왔나요?
-              </TextInfoButton>
+              isSameAsSent && (
+                <TextInfoButton
+                  onClick={() => {
+                    // 발송 중 도움말 재전송과 새 발송이 겹치지 않도록 진입을 막는다.
+                    if (isSending) return
+                    setIsHelpOpen(true)
+                  }}
+                >
+                  인증 메일이 안 왔나요?
+                </TextInfoButton>
+              )
             }
           />
         )}
