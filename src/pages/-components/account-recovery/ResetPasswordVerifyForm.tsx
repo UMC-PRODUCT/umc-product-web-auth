@@ -40,32 +40,39 @@ export function ResetPasswordVerifyForm({
   const [email, setEmail] = useState(defaultEmail)
   const [hasEmailError, setHasEmailError] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
-  // 서버 인증 세션 ID. sentTarget과 항상 같은 발송을 가리켜야 한다.
+  // 서버 인증 세션 ID. sentTarget·sentName과 항상 같은 발송을 가리켜야 한다.
   // 입력란만 수정할 때는 지우지 않는다. 새 발송 성공 시에만 갱신한다.
   const [emailVerificationId, setEmailVerificationId] = useState<number | null>(
     null,
   )
+  const [sentName, setSentName] = useState<string | null>(null)
   const verification = useCodeVerification(email)
 
+  const trimmedName = name.trim()
   const isSent = verification.sentTarget !== null
   const isEmailValid = isValidEmail(email)
   const isSameAsSent =
-    verification.sentTarget !== null && email === verification.sentTarget
+    verification.sentTarget !== null &&
+    email === verification.sentTarget &&
+    sentName !== null &&
+    trimmedName === sentName
   const isSending = verification.pendingAction === "send"
 
   /**
    * 인증하기 버튼 활성 조건
-   * - 이메일 형식이 유효해야 한다.
+   * - 이름(공백 제거)과 이메일이 모두 있어야 한다. 새 발송 API가 name·email을 함께 받는다.
    * - 발송 전: 즉시 활성 → 누르면 최초 발송(send).
-   * - 이메일을 발송 주소와 다르게 바꾼 경우: 즉시 활성 → 누르면 새 발송(send).
-   * - 이메일이 발송 주소와 같은 경우: needsNewCode 일 때만 활성 → 누르면 재전송(resend).
+   * - 이름 또는 이메일을 발송 값과 다르게 바꾼 경우: 즉시 활성 → 누르면 새 발송(send).
+   * - 이름·이메일이 발송 값과 같은 경우: needsNewCode 일 때만 활성 → 누르면 재전송(resend).
    */
   const canAuthenticate =
-    isEmailValid && (!isSent || !isSameAsSent || verification.needsNewCode)
+    trimmedName !== "" &&
+    isEmailValid &&
+    (!isSent || !isSameAsSent || verification.needsNewCode)
 
   // 발송 중에는 검증을 시작하지 않는다. 대기 중인 발송이 끝나면 sentTarget·ID가 바뀔 수 있다.
-  const canGoNext = name.trim() !== "" && verification.canVerify && !isSending
-  const codeUnlocked = verification.sentTarget === email
+  const canGoNext = isSameAsSent && verification.canVerify && !isSending
+  const codeUnlocked = isSameAsSent
 
   const showApiError = (error: unknown) => {
     showServerError(error instanceof ApiError ? error.message : undefined)
@@ -75,8 +82,12 @@ export function ResetPasswordVerifyForm({
   const sendCode = async (targetEmail: string) => {
     try {
       await verification.send(targetEmail, async (sendTo) => {
-        const result = await sendPasswordResetCode(sendTo)
+        const result = await sendPasswordResetCode({
+          name: trimmedName,
+          email: sendTo,
+        })
         setEmailVerificationId(result.emailVerificationId)
+        setSentName(trimmedName)
       })
     } catch (error) {
       showApiError(error)
@@ -104,8 +115,9 @@ export function ResetPasswordVerifyForm({
     }
   }
 
-  /** 인증하기: 같은 이메일이면 재전송, 다른 이메일이면 새 발송. */
+  /** 인증하기: 이름·이메일이 같으면 재전송, 하나라도 다르면 새 발송. */
   const handleAuthenticate = () => {
+    if (!canAuthenticate) return
     if (isSameAsSent) void resendCode()
     else void sendCode(email)
   }

@@ -128,13 +128,13 @@ export async function findEmail(input: {
   }
 }
 
-export function sendPasswordResetCode(email: string) {
+export function sendPasswordResetCode(input: { name: string; email: string }) {
   return apiRequest<SendEmailVerificationResponse>(
-    "/api/v1/auth/email-verification",
+    "/api/v1/auth/password/reset/email-verification",
     {
       body: JSON.stringify({
-        email,
-        purpose: "PASSWORD_RESET",
+        name: input.name.trim(),
+        email: input.email,
       }),
       method: "POST",
     },
